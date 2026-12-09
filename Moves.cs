@@ -113,25 +113,6 @@ namespace Advance
         }
 
         /// <summary>
-        /// Sets threat on a square.
-        /// </summary>
-        /// <param name="board">The board to set the threatened squares on</param>
-        /// <param name="square">The square of the moving piece.</param>
-        /// <param name="destPos">The destination position of the moving piece.</param>
-        internal static void SetThreat(Board board, Square square, int destPos)
-        {
-            /// Does not threaten a square if the piece is a Jester.
-            if (square.Piece.PieceType == PieceType.Jester)
-                return;
-
-            /// Sets the square of the destination position to threatened.
-            if (square.Piece.PieceColor == PieceColor.White)
-                board.ThreatenedByWhite[destPos] = true;
-            else
-                board.ThreatenedByBlack[destPos] = true;
-        }
-
-        /// <summary>
         /// Checks if a square is protected by a sentinel piece.
         /// </summary>
         /// <param name="board">The board to examine.</param>

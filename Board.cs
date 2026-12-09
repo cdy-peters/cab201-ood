@@ -33,16 +33,6 @@ namespace Advance
         internal Square[] Squares;
 
         /// <summary>
-        /// An array indicating the squares threatened by white pieces.
-        /// </summary>
-        internal bool[] ThreatenedByWhite = new bool[Size * Size];
-
-        /// <summary>
-        /// An array indicating the squares threatened by black pieces.
-        /// </summary>
-        internal bool[] ThreatenedByBlack = new bool[Size * Size];
-
-        /// <summary>
         /// Indicates whether the white player is in check.
         /// </summary>
         internal bool WhiteCheck = false;
@@ -60,8 +50,6 @@ namespace Advance
             Squares = new Square[Size * Size];
             Player = Game.PlayerColor;
             LastMove = new MovingPiece();
-            ThreatenedByWhite = new bool[Size * Size];
-            ThreatenedByBlack = new bool[Size * Size];
         }
 
         /// <summary>
@@ -119,9 +107,6 @@ namespace Advance
             Board newBoard = new Board(Squares);
 
             newBoard.Player = Player;
-
-            ThreatenedByWhite = new bool[Size * Size];
-            ThreatenedByBlack = new bool[Size * Size];
 
             return newBoard;
         }

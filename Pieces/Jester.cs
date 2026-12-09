@@ -24,8 +24,6 @@ namespace Advance
                     if (destPos == -1)
                         continue;
 
-                    Square destSquare = board.Squares[destPos];
-
                     AddMove(board, square, destPos);
                 }
         }
@@ -39,14 +37,6 @@ namespace Advance
         private static void AddMove(Board board, Square square, int destPos)
         {
             Square destSquare = board.Squares[destPos];
-
-            // Set destination square as threatened
-            Moves.SetThreat(board, square, destPos);
-
-            if (Piece.IsFriendlyPiece(square, destSquare))
-                square.Piece.DefenseValue += destSquare.Piece.PieceActionValue;
-            else if (Piece.IsEnemyPiece(square, destSquare))
-                square.Piece.AttackValue += destSquare.Piece.PieceActionValue;
 
             if (destSquare.Piece == null ||
                 (Piece.IsFriendlyPiece(square, destSquare) && destSquare.Piece.PieceType != PieceType.Jester) ||

@@ -90,18 +90,6 @@ namespace Advance
             SrcPos = srcPos;
             Dest = dest;
         }
-
-        /// <summary>
-        /// Creates a copy of a moving piece.
-        /// </summary>
-        /// <param name="MovingPiece">The moving piece to copy</param>
-        internal MovingPiece(MovingPiece MovingPiece)
-        {
-            PieceColor = MovingPiece.PieceColor;
-            PieceType = MovingPiece.PieceType;
-            SrcPos = MovingPiece.SrcPos;
-            Dest = MovingPiece.Dest;
-        }
     }
 
     /// <summary>
@@ -123,21 +111,6 @@ namespace Advance
         /// The material value of the piece.
         /// </summary>
         internal int PieceMaterialValue;
-
-        /// <summary>
-        /// The action value of the piece.
-        /// </summary>
-        internal int PieceActionValue;
-
-        /// <summary>
-        /// The attack value of the piece.
-        /// </summary>
-        internal int AttackValue;
-
-        /// <summary>
-        /// The defense value of the piece.
-        /// </summary>
-        internal int DefenseValue;
 
         /// <summary>
         /// The list of valid moves for the piece.
@@ -166,19 +139,6 @@ namespace Advance
                 PieceType.General => 10000,
                 _ => 0
             };
-            PieceActionValue = pieceType switch
-            {
-                PieceType.Wall => 0,
-                PieceType.Zombie => 8,
-                PieceType.Builder => 7,
-                PieceType.Jester => 6,
-                PieceType.Miner => 5,
-                PieceType.Sentinel => 4,
-                PieceType.Catapult => 3,
-                PieceType.Dragon => 2,
-                PieceType.General => 1,
-                _ => 0
-            };
             ValidMoves = new List<MoveDest>();
         }
 
@@ -191,7 +151,6 @@ namespace Advance
             PieceColor = piece.PieceColor;
             PieceType = piece.PieceType;
             PieceMaterialValue = piece.PieceMaterialValue;
-            PieceActionValue = piece.PieceActionValue;
             ValidMoves = piece.ValidMoves;
         }
 

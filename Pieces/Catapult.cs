@@ -82,17 +82,6 @@ namespace Advance
         {
             Square destSquare = board.Squares[destPos];
 
-            // Check if destination piece is protected by a sentinel
-            Piece? sentinel = Moves.IsProtected(board, square, destPos);
-            if (sentinel != null && sentinel.PieceColor == square.Piece.PieceColor) // Protected by friendly sentinel
-                Moves.SetThreat(board, square, destPos);
-
-            // Add attack/defense values
-            if (Piece.IsFriendlyPiece(square, destSquare))
-                square.Piece.DefenseValue += destSquare.Piece.PieceActionValue;
-            else if (Piece.IsEnemyPiece(square, destSquare))
-                square.Piece.AttackValue += destSquare.Piece.PieceActionValue;
-
             // Add move
             if (destSquare.Piece == null)
             {
@@ -115,14 +104,6 @@ namespace Advance
 
             // Check if destination piece is protected by a sentinel
             Piece? sentinel = Moves.IsProtected(board, square, destPos);
-            if (sentinel != null && sentinel.PieceColor == square.Piece.PieceColor) // Protected by friendly sentinel
-                Moves.SetThreat(board, square, destPos);
-
-            // Add attack/defense values
-            if (Piece.IsFriendlyPiece(square, destSquare))
-                square.Piece.DefenseValue += destSquare.Piece.PieceActionValue;
-            else if (Piece.IsEnemyPiece(square, destSquare))
-                square.Piece.AttackValue += destSquare.Piece.PieceActionValue;
 
             // Capture only if not protected by a sentinel
             if (sentinel == null && Piece.IsEnemyPiece(square, destSquare))
