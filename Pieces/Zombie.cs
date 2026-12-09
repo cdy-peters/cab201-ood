@@ -1,168 +1,49 @@
 namespace Advance
 {
     /// <summary>
-    /// Class containing the logic for getting valid moves for the zombie piece.
+    /// The Zombie, which moves and captures on the 3 squares in front of it, and can leap to capture a piece 2 squares away.
     /// </summary>
-    internal static class Zombie
+    internal class Zombie : Piece
     {
         /// <summary>
-        /// The offsets for the zombie piece.
+        /// Creates a new Zombie.
         /// </summary>
-        private static int[] offsets = { -1, 0, 1 };
-
-        /// <summary>
-        /// Gets the moves for the zombie piece. Zombies can move and capture any of the three squares in front of them, if those squares are empty, zombies can capture the square beyond the empty square in the same direction.
-        /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the zombie is on.</param>
-        /// <param name="pos">The position of the zombie.</param>
-        internal static void GetMoves(Board board, Square square, int pos)
+        /// <param name="color">The color of the Zombie.</param>
+        internal Zombie(PieceColor color) : base(color)
         {
-            if (square.Piece.PieceColor == PieceColor.White)
-            {
-                if (pos / Board.Size > 0)
-                    WhiteZombie(board, square, pos);
-            }
-            else
-            {
-                if (pos / Board.Size < Board.Size - 1)
-                    BlackZombie(board, square, pos);
-            }
         }
 
-        /// <summary>
-        /// Gets the moves for the white zombie piece. Zombies can move and capture any of the three squares in front of them, if those squares are empty, zombies can capture the square beyond the empty square in the same direction.
-        /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the zombie is on.</param>
-        /// <param name="pos">The position of the zombie.</param>
-        private static void WhiteZombie(Board board, Square square, int pos)
-        {
-            int row = pos / Board.Size;
-            int col = pos % Board.Size;
-            int destPos = pos;
+        /// <inheritdoc/>
+        internal override char Symbol => 'Z';
 
-            foreach (int offsetX in offsets)
+        /// <inheritdoc/>
+        internal override int MaterialValue => 1;
+
+        /// <summary>
+        /// Adds the moves to the 3 squares in front of the Zombie, along with a leaping capture in each of those directions
+        /// if the square being leapt over is empty. White Zombies move up the board and black Zombies move down.
+        /// </summary>
+        /// <param name="board">The board the Zombie is on.</param>
+        /// <param name="pos">The position of the Zombie.</param>
+        protected override void AddMoves(Board board, int pos)
+        {
+            int forward = Color == PieceColor.White ? -1 : 1;
+
+            for (int offsetX = -1; offsetX <= 1; offsetX++)
             {
-                // Move
-                destPos = Moves.GetDestPos(pos, offsetX, -1);
+                int destPos = Board.Offset(pos, offsetX, forward);
                 if (destPos == -1)
                     continue;
 
-                AddMove(board, square, destPos);
+                AddMoveOrCapture(board, destPos);
 
-                // Kill
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece == null && pos / Board.Size > 1)
-                {
-                    destPos = Moves.GetDestPos(pos, offsetX * 2, -2);
-                    if (destPos == -1)
-                        continue;
-
-                    // Check if destination square is in the correct row and column
-                    int destRow = destPos / Board.Size;
-                    int destCol = destPos % Board.Size;
-                    if (destRow != row - 2 || destCol != col + offsetX * 2)
-                        continue;
-
-                    AddCapture(board, square, destPos);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Gets the moves for the black zombie piece. Zombies can move and capture any of the three squares in front of them, if those squares are empty, zombies can capture the square beyond the empty square in the same direction.
-        /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the zombie is on.</param>
-        /// <param name="pos">The position of the zombie.</param>
-        private static void BlackZombie(Board board, Square square, int pos)
-        {
-            int row = pos / Board.Size;
-            int col = pos % Board.Size;
-            int destPos = pos;
-
-            foreach (int offsetX in offsets)
-            {
-                // Move
-                destPos = Moves.GetDestPos(pos, offsetX, 1);
-                if (destPos == -1)
+                // A Zombie can only leap over an empty square
+                if (board.Squares[destPos] != null)
                     continue;
 
-                AddMove(board, square, destPos);
-
-                // Kill
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece == null && pos / Board.Size < Board.Size - 2)
-                {
-                    destPos = Moves.GetDestPos(pos, offsetX * 2, 2);
-                    if (destPos == -1)
-                        continue;
-
-                    // Check if destination square is in the correct row and column
-                    int destRow = destPos / Board.Size;
-                    int destCol = destPos % Board.Size;
-                    if (destRow != row + 2 || destCol != col + offsetX * 2)
-                        continue;
-
-                    AddCapture(board, square, destPos);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Validates and adds a move (not a capture) to the list of valid moves.
-        /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the zombie is on.</param>
-        /// <param name="destPos">The position of the destination square.</param>
-        private static void AddMove(Board board, Square square, int destPos)
-        {
-            Square destSquare = board.Squares[destPos];
-
-            // Check if destination piece is protected by a sentinel
-            Piece? sentinel = Moves.IsProtected(board, square, destPos);
-
-            // Add move
-            if (destSquare.Piece == null)
-            {
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-                return;
-            }
-
-            // Capture only if not protected by a sentinel
-            if (sentinel == null && Piece.IsEnemyPiece(square, destSquare))
-            {
-                // Check if the general is in check
-                Moves.IsGeneralInCheck(board, destPos);
-
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-            }
-        }
-
-        /// <summary>
-        /// Validates and adds a capture to the list of valid moves.
-        /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the zombie is on.</param>
-        /// <param name="destPos">The position of the destination square.</param>
-        private static void AddCapture(Board board, Square square, int destPos)
-        {
-            Square destSquare = board.Squares[destPos];
-            if (destSquare.Piece == null)
-                return;
-
-            // Check if destination piece is protected by a sentinel
-            Piece? sentinel = Moves.IsProtected(board, square, destPos);
-
-            // Capture only if not protected by a sentinel
-            if (sentinel == null && Piece.IsEnemyPiece(square, destSquare))
-            {
-                // If destination piece is general, set check
-                Moves.IsGeneralInCheck(board, destPos);
-
-                // Add move
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
+                int leapPos = Board.Offset(pos, offsetX * 2, forward * 2);
+                if (leapPos != -1)
+                    AddCapture(board, leapPos);
             }
         }
     }

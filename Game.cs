@@ -6,11 +6,6 @@ namespace Advance
     internal class Game
     {
         /// <summary>
-        /// The color of the player making a move.
-        /// </summary>
-        internal static PieceColor PlayerColor;
-
-        /// <summary>
         /// The game board.
         /// </summary>
         internal Board Board;
@@ -23,15 +18,15 @@ namespace Advance
         /// <param name="destFile">The destination file.</param>
         internal Game(string player, string srcFile, string destFile)
         {
-            PlayerColor = player == "white" ? PieceColor.White : PieceColor.Black;
+            PieceColor playerColor = player == "white" ? PieceColor.White : PieceColor.Black;
             string boardStr = FileIO.LoadFile(srcFile);
 
-            Board = new Board(boardStr);
-            Moves.GetValidMoves(Board);
+            Board = new Board(boardStr, playerColor);
+            Board.GenerateMoves();
 
-            MovingPiece bestMove = Search.ShallowSearchRoot(Board, 3);
+            Move bestMove = Search.ShallowSearchRoot(Board, 3);
 
-            Board.MovePiece(Board, bestMove.SrcPos, bestMove.Dest);
+            Board.MovePiece(bestMove.SrcPos, bestMove.Dest);
 
             FileIO.SaveFile(destFile, Board.ToString());
         }

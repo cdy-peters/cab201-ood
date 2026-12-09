@@ -1,118 +1,73 @@
 namespace Advance
 {
     /// <summary>
-    /// Class containing the logic for getting valid moves for the catapult piece.
+    /// The Catapult, which moves 1 square in the cardinal directions without capturing, and captures from a distance without
+    /// moving.
     /// </summary>
-    internal static class Catapult
+    internal class Catapult : Piece
     {
         /// <summary>
-        /// Gets the moves for the catapult piece. Catapults can move one square in the cardinal directions can capture three squares away in any direction without moving.
+        /// The offsets of the squares the Catapult can move to, as (x, y) pairs.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the catapult is on.</param>
-        /// <param name="pos">The position of the catapult.</param>
-        internal static void GetMoves(Board board, Square square, int pos)
-        {
-            int row = pos / Board.Size;
-            int col = pos % Board.Size;
-
-            // Moving
-            int[] offsets = { -1, 0, 1 };
-            foreach (int offsetY in offsets)
-                foreach (int offsetX in offsets)
-                {
-                    if (Math.Abs(offsetX) == Math.Abs(offsetY))
-                        continue;
-
-                    int destPos = Moves.GetDestPos(pos, offsetX, offsetY);
-                    if (destPos == -1)
-                        continue;
-
-                    AddMove(board, square, destPos);
-                }
-
-            // Shooting
-            // Cardinal directions
-            offsets = new int[] { -3, 0, 3 };
-            foreach (int offsetY in offsets)
-                foreach (int offsetX in offsets)
-                {
-                    if (Math.Abs(offsetX) == Math.Abs(offsetY))
-                        continue;
-
-                    int destPos = Moves.GetDestPos(pos, offsetX, offsetY);
-                    if (destPos == -1)
-                        continue;
-
-                    // Check if destination square is in the correct row and column
-                    int destRow = destPos / Board.Size;
-                    int destCol = destPos % Board.Size;
-                    if (destRow != row + offsetY && destCol != col + offsetX)
-                        continue;
-
-                    AddCapture(board, square, destPos);
-                }
-
-            // Diagonal directions
-            offsets = new int[] { -2, 2 };
-            foreach (int offsetY in offsets)
-                foreach (int offsetX in offsets)
-                {
-                    int destPos = Moves.GetDestPos(pos, offsetX, offsetY);
-                    if (destPos == -1)
-                        continue;
-
-                    // Check if destination square is in the correct row and column
-                    int destRow = destPos / Board.Size;
-                    int destCol = destPos % Board.Size;
-                    if (destRow != row + offsetY && destCol != col + offsetX)
-                        continue;
-
-                    AddCapture(board, square, destPos);
-                }
-        }
+        private static readonly (int X, int Y)[] MoveOffsets = { (0, -1), (-1, 0), (1, 0), (0, 1) };
 
         /// <summary>
-        /// Validates and adds a move (not a capture) to the list of valid moves.
+        /// The offsets of the squares the Catapult can capture on, 3 squares away in a cardinal direction or 2 squares away
+        /// in two perpendicular cardinal directions.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the catapult is on.</param>
-        /// <param name="destPos">The position of the destination square.</param>
-        private static void AddMove(Board board, Square square, int destPos)
-        {
-            Square destSquare = board.Squares[destPos];
+        private static readonly (int X, int Y)[] ShotOffsets =
+            { (0, -3), (-3, 0), (3, 0), (0, 3), (-2, -2), (2, -2), (-2, 2), (2, 2) };
 
-            // Add move
-            if (destSquare.Piece == null)
+        /// <summary>
+        /// Creates a new Catapult.
+        /// </summary>
+        /// <param name="color">The color of the Catapult.</param>
+        internal Catapult(PieceColor color) : base(color)
+        {
+        }
+
+        /// <inheritdoc/>
+        internal override char Symbol => 'C';
+
+        /// <inheritdoc/>
+        internal override int MaterialValue => 6;
+
+        /// <summary>
+        /// Adds the moves to the empty adjoining squares in the cardinal directions, then the captures on each square the
+        /// Catapult can capture on. The capture ignores any pieces in between.
+        /// </summary>
+        /// <param name="board">The board the Catapult is on.</param>
+        /// <param name="pos">The position of the Catapult.</param>
+        protected override void AddMoves(Board board, int pos)
+        {
+            foreach ((int offsetX, int offsetY) in MoveOffsets)
             {
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-                return;
+                int destPos = Board.Offset(pos, offsetX, offsetY);
+                if (destPos != -1)
+                    AddMoveIfEmpty(board, destPos);
+            }
+
+            foreach ((int offsetX, int offsetY) in ShotOffsets)
+            {
+                int destPos = Board.Offset(pos, offsetX, offsetY);
+                if (destPos != -1)
+                    AddCapture(board, destPos);
             }
         }
 
         /// <summary>
-        /// Validates and adds a capture to the list of valid moves.
+        /// Removes the target without moving if the destination is occupied, otherwise moves the Catapult. The Catapult
+        /// only moves to empty squares, so a move to an occupied square is always a capture.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the catapult is on.</param>
-        /// <param name="destPos">The position of the destination square.</param>
-        private static void AddCapture(Board board, Square square, int destPos)
+        /// <param name="board">The board to make the move on.</param>
+        /// <param name="srcPos">The position of the Catapult.</param>
+        /// <param name="dest">The destination of the move.</param>
+        internal override void ApplyMove(Board board, int srcPos, MoveDest dest)
         {
-            Square destSquare = board.Squares[destPos];
-            if (destSquare.Piece == null)
-                return;
-
-            // Check if destination piece is protected by a sentinel
-            Piece? sentinel = Moves.IsProtected(board, square, destPos);
-
-            // Capture only if not protected by a sentinel
-            if (sentinel == null && Piece.IsEnemyPiece(square, destSquare))
-            {
-                // If destination piece is general, set check
-                Moves.IsGeneralInCheck(board, destPos);
-
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-            }
+            if (board.Squares[dest.Pos] != null)
+                board.Squares[dest.Pos] = null;
+            else
+                base.ApplyMove(board, srcPos, dest);
         }
     }
 }

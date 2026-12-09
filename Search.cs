@@ -67,12 +67,12 @@ namespace Advance
         /// <param name="board">The board to search.</param>
         /// <param name="depth">The depth of the search for the deep search.</param>
         /// <returns>The best move or null if there are no valid moves.</returns>
-        internal static MovingPiece ShallowSearchRoot(Board board, int depth)
+        internal static Move ShallowSearchRoot(Board board, int depth)
         {
             int alpha = -100000000;
             const int beta = 100000000;
 
-            List<MovingPiece> bestMoves = new List<MovingPiece>(30);
+            List<Move> bestMoves = new List<Move>(30);
             ResultBoards resBoards = PlayValidMoves(board); /// Get a list of boards, each with a valid move played.
 
             if (resBoards.Boards.Count == 0)
@@ -125,12 +125,12 @@ namespace Advance
         /// <param name="bestMoves">The best moves to play.</param>
         /// <param name="depth">The depth of the search.</param>
         /// <returns>The best move or null if there are no valid moves.</returns>
-        private static MovingPiece DeepSearchRoot(Board board, List<MovingPiece> bestMoves, int depth)
+        private static Move DeepSearchRoot(Board board, List<Move> bestMoves, int depth)
         {
             int alpha = -100000000;
             const int beta = 100000000;
 
-            MovingPiece bestMove = new MovingPiece();
+            Move bestMove = new Move();
             ResultBoards resBoards = PlayBestMoves(board, bestMoves); /// Get a list of boards, each with a best move played.
 
             alpha = -100000000;
@@ -170,23 +170,19 @@ namespace Advance
             /// Iterate through each piece of the moving player.
             for (int i = 0; i < Board.Size * Board.Size; i++)
             {
-                Square square = board.Squares[i];
-                if (square.Piece == null || square.Piece.PieceType == PieceType.Wall)
-                    continue;
-                if (square.Piece.PieceColor != board.Player)
+                Piece? piece = board.Squares[i];
+                if (piece == null || piece.Color != board.Player)
                     continue;
 
-                foreach (MoveDest moveDest in square.Piece.ValidMoves)
+                foreach (MoveDest moveDest in piece.ValidMoves)
                 {
                     /// Create a new board and make a move.
                     Board newBoard = board.CopyBoard();
-                    Board.MovePiece(newBoard, i, moveDest);
-                    Moves.GetValidMoves(newBoard);
+                    newBoard.MovePiece(i, moveDest);
+                    newBoard.GenerateMoves();
 
                     /// Check if a move puts the moving player in check.
-                    if (newBoard.WhiteCheck && board.Player == PieceColor.White)
-                        continue;
-                    if (newBoard.BlackCheck && board.Player == PieceColor.Black)
+                    if (newBoard.IsInDanger(board.Player))
                         continue;
 
                     /// Evaluate the board.
@@ -205,7 +201,7 @@ namespace Advance
         /// <param name="board">The board to play the best moves on.</param>
         /// <param name="bestMoves">The best moves to play.</param>
         /// <returns>A list of boards each with a best move played.</returns>
-        private static ResultBoards PlayBestMoves(Board board, List<MovingPiece> bestMoves)
+        private static ResultBoards PlayBestMoves(Board board, List<Move> bestMoves)
         {
             ResultBoards resBoards = new ResultBoards
             {
@@ -213,17 +209,15 @@ namespace Advance
             };
 
             /// Iterate through each best move.
-            foreach (MovingPiece bestMove in bestMoves)
+            foreach (Move bestMove in bestMoves)
             {
                 /// Create a new board and make a move.
                 Board newBoard = board.CopyBoard();
-                Board.MovePiece(newBoard, bestMove.SrcPos, bestMove.Dest);
-                Moves.GetValidMoves(newBoard);
+                newBoard.MovePiece(bestMove.SrcPos, bestMove.Dest);
+                newBoard.GenerateMoves();
 
                 /// Check if a move puts the moving player in check.
-                if (newBoard.WhiteCheck && board.Player == PieceColor.White)
-                    continue;
-                if (newBoard.BlackCheck && board.Player == PieceColor.Black)
+                if (newBoard.IsInDanger(board.Player))
                     continue;
 
                 /// Evaluate the board.
@@ -287,13 +281,11 @@ namespace Advance
             {
                 /// Create a new board and make a move.
                 Board newBoard = board.CopyBoard();
-                Board.MovePiece(newBoard, move.SrcPos, move.Dest);
-                Moves.GetValidMoves(newBoard);
+                newBoard.MovePiece(move.SrcPos, move.Dest);
+                newBoard.GenerateMoves();
 
                 /// Check if a move puts the moving player in check.
-                if (newBoard.WhiteCheck && board.Player == PieceColor.White)
-                    continue;
-                if (newBoard.BlackCheck && board.Player == PieceColor.Black)
+                if (newBoard.IsInDanger(board.Player))
                     continue;
 
                 hasValidMove = true;
@@ -329,10 +321,8 @@ namespace Advance
             /// Iterate through each piece of the moving player.
             for (int i = 0; i < Board.Size * Board.Size; i++)
             {
-                Piece piece = board.Squares[i].Piece;
-                if (piece == null || piece.PieceType == PieceType.Wall)
-                    continue;
-                if (piece.PieceColor != board.Player)
+                Piece? piece = board.Squares[i];
+                if (piece == null || piece.Color != board.Player)
                     continue;
 
                 /// Iterate through each valid move of the piece.
@@ -342,9 +332,7 @@ namespace Advance
                     move.SrcPos = i;
                     move.Dest = moveDest;
 
-                    Piece destPiece = board.Squares[moveDest.Pos].Piece;
-                    if (destPiece != null && destPiece.PieceType != PieceType.Wall)
-                        move.Score += destPiece.PieceMaterialValue;
+                    move.Score += board.Squares[moveDest.Pos]?.MaterialValue ?? 0;
 
                     positions.Add(move);
                 }
@@ -363,7 +351,7 @@ namespace Advance
         private static int Quiesce(Board board, int alpha, int beta)
         {
             /// If the last move put the General in danger, check whether the player to move is left without a valid move.
-            if ((board.WhiteCheck || board.BlackCheck) && !HasValidMove(board))
+            if ((board.IsInDanger(PieceColor.White) || board.IsInDanger(PieceColor.Black)) && !HasValidMove(board))
                 return -WinScore;
 
             /// Return the score of the board.
@@ -381,23 +369,19 @@ namespace Advance
             /// Iterate through each piece of the moving player.
             for (int i = 0; i < Board.Size * Board.Size; i++)
             {
-                Square square = board.Squares[i];
-                if (square.Piece == null || square.Piece.PieceType == PieceType.Wall)
-                    continue;
-                if (square.Piece.PieceColor != board.Player)
+                Piece? piece = board.Squares[i];
+                if (piece == null || piece.Color != board.Player)
                     continue;
 
-                foreach (MoveDest moveDest in square.Piece.ValidMoves)
+                foreach (MoveDest moveDest in piece.ValidMoves)
                 {
                     /// Create a new board and make a move.
                     Board newBoard = board.CopyBoard();
-                    Board.MovePiece(newBoard, i, moveDest);
-                    Moves.GetValidMoves(newBoard);
+                    newBoard.MovePiece(i, moveDest);
+                    newBoard.GenerateMoves();
 
                     /// Check if a move puts the moving player in check.
-                    if (newBoard.WhiteCheck && board.Player == PieceColor.White)
-                        continue;
-                    if (newBoard.BlackCheck && board.Player == PieceColor.Black)
+                    if (newBoard.IsInDanger(board.Player))
                         continue;
 
                     return true;

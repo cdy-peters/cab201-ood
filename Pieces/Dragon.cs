@@ -1,192 +1,39 @@
 namespace Advance
 {
     /// <summary>
-    /// Class containing the logic for getting valid moves for the dragon piece.
+    /// The Dragon, which moves any number of squares in the 8 directions, but cannot capture an adjoining piece.
     /// </summary>
-    internal static class Dragon
+    internal class Dragon : Piece
     {
         /// <summary>
-        /// Gets the moves for the dragon piece. Dragons can move in any direction any number of squares without jumping over other pieces, but cannot capture pieces in the adjacent squares.
+        /// The directions the Dragon moves in, as (x, y) steps.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the dragon is on.</param>
-        /// <param name="pos">The position of the dragon.</param>
-        internal static void GetMoves(Board board, Square square, int pos)
-        {
-            int destPos;
-
-            // Up
-            destPos = pos;
-            while (destPos >= Board.Size)
-            {
-                destPos -= Board.Size;
-
-                if (destPos == pos - Board.Size)
-                    AddMove(board, square, destPos);
-                else
-                    AddCapture(board, square, destPos);
-
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
-
-            // Down
-            destPos = pos;
-            while (destPos < Board.Size * Board.Size - Board.Size)
-            {
-                destPos += Board.Size;
-
-                if (destPos == pos + Board.Size)
-                    AddMove(board, square, destPos);
-                else
-                    AddCapture(board, square, destPos);
-
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
-
-            // Left
-            destPos = pos;
-            while (destPos % Board.Size != 0)
-            {
-                destPos--;
-
-                if (destPos == pos - 1)
-                    AddMove(board, square, destPos);
-                else
-                    AddCapture(board, square, destPos);
-
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
-
-            // Right
-            destPos = pos;
-            while (destPos % Board.Size != Board.Size - 1)
-            {
-                destPos++;
-
-                if (destPos == pos + 1)
-                    AddMove(board, square, destPos);
-                else
-                    AddCapture(board, square, destPos);
-
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
-
-            // Up Left
-            destPos = pos;
-            while (destPos >= Board.Size && destPos % Board.Size != 0)
-            {
-                destPos -= Board.Size + 1;
-
-                if (destPos == pos - Board.Size - 1)
-                    AddMove(board, square, destPos);
-                else
-                    AddCapture(board, square, destPos);
-
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
-
-            // Up Right
-            destPos = pos;
-            while (destPos >= Board.Size && destPos % Board.Size != Board.Size - 1)
-            {
-                destPos -= Board.Size - 1;
-
-                if (destPos == pos - Board.Size + 1)
-                    AddMove(board, square, destPos);
-                else
-                    AddCapture(board, square, destPos);
-
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
-
-            // Down Left
-            destPos = pos;
-            while (destPos < Board.Size * Board.Size - Board.Size && destPos % Board.Size != 0)
-            {
-                destPos += Board.Size - 1;
-
-                if (destPos == pos + Board.Size - 1)
-                    AddMove(board, square, destPos);
-                else
-                    AddCapture(board, square, destPos);
-
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
-
-            // Down Right
-            destPos = pos;
-            while (destPos < Board.Size * Board.Size - Board.Size && destPos % Board.Size != Board.Size - 1)
-            {
-                destPos += Board.Size + 1;
-
-                if (destPos == pos + Board.Size + 1)
-                    AddMove(board, square, destPos);
-                else
-                    AddCapture(board, square, destPos);
-
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
-        }
+        private static readonly (int X, int Y)[] Directions =
+            { (0, -1), (0, 1), (-1, 0), (1, 0), (-1, -1), (1, -1), (-1, 1), (1, 1) };
 
         /// <summary>
-        /// Validates and adds a move (not a capture) to the list of valid moves.
+        /// Creates a new Dragon.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the dragon is on.</param>
-        /// <param name="destPos">The position of the destination square.</param>
-        private static void AddMove(Board board, Square square, int destPos)
+        /// <param name="color">The color of the Dragon.</param>
+        internal Dragon(PieceColor color) : base(color)
         {
-            Square destSquare = board.Squares[destPos];
-
-            // Add move
-            if (destSquare.Piece == null)
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
         }
 
+        /// <inheritdoc/>
+        internal override char Symbol => 'D';
+
+        /// <inheritdoc/>
+        internal override int MaterialValue => 7;
+
         /// <summary>
-        /// Validates and adds a capture to the list of valid moves.
+        /// Adds the moves along each direction, with captures on every square except the adjoining one.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the dragon is on.</param>
-        /// <param name="destPos">The position of the destination square.</param>
-        private static void AddCapture(Board board, Square square, int destPos)
+        /// <param name="board">The board the Dragon is on.</param>
+        /// <param name="pos">The position of the Dragon.</param>
+        protected override void AddMoves(Board board, int pos)
         {
-            Square destSquare = board.Squares[destPos];
-
-            // Check if destination piece is protected by a sentinel
-            Piece? sentinel = Moves.IsProtected(board, square, destPos);
-
-            // Add move
-            if (destSquare.Piece == null)
-            {
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-                return;
-            }
-
-            // Capture only if not protected by a sentinel
-            if (sentinel == null && Piece.IsEnemyPiece(square, destSquare))
-            {
-                // If destination piece is general, set check
-                Moves.IsGeneralInCheck(board, destPos);
-
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-            }
+            foreach ((int offsetX, int offsetY) in Directions)
+                AddLineMoves(board, pos, offsetX, offsetY, false);
         }
     }
 }

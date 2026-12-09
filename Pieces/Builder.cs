@@ -1,62 +1,59 @@
 namespace Advance
 {
     /// <summary>
-    /// Class containing the logic for getting valid moves for the builder piece.
+    /// The Builder, which moves and captures on the 8 adjoining squares, and can build a wall on an empty adjoining square.
     /// </summary>
-    internal static class Builder
+    internal class Builder : Piece
     {
         /// <summary>
-        /// Gets the moves for the builder piece. Builders can move, capture or build on any adjacent square.
+        /// Creates a new Builder.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the builder is on.</param>
-        /// <param name="pos">The position of the builder.</param>
-        internal static void GetMoves(Board board, Square square, int pos)
+        /// <param name="color">The color of the Builder.</param>
+        internal Builder(PieceColor color) : base(color)
         {
-            int[] offsets = { -1, 0, 1 };
-            foreach (int offsetY in offsets)
-                foreach (int offsetX in offsets)
+        }
+
+        /// <inheritdoc/>
+        internal override char Symbol => 'B';
+
+        /// <inheritdoc/>
+        internal override int MaterialValue => 2;
+
+        /// <summary>
+        /// Adds the moves and captures on the adjoining squares, and a wall on each empty adjoining square.
+        /// </summary>
+        /// <param name="board">The board the Builder is on.</param>
+        /// <param name="pos">The position of the Builder.</param>
+        protected override void AddMoves(Board board, int pos)
+        {
+            foreach ((int offsetX, int offsetY) in AdjacentOffsets)
+            {
+                int destPos = Board.Offset(pos, offsetX, offsetY);
+                if (destPos == -1)
+                    continue;
+
+                if (board.Squares[destPos] == null)
                 {
-                    if (offsetX == 0 && offsetY == 0)
-                        continue;
-
-                    int destPos = Moves.GetDestPos(pos, offsetX, offsetY);
-                    if (destPos == -1)
-                        continue;
-
-                    AddMove(board, square, destPos);
+                    ValidMoves.Add(new MoveDest(destPos));
+                    ValidMoves.Add(new MoveDest(destPos, true));
                 }
+                else
+                    AddCapture(board, destPos);
+            }
         }
 
         /// <summary>
-        /// Validates and adds a move to the list of valid moves.
+        /// Builds a wall without moving if the move is a wall, otherwise moves the Builder.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the builder is on.</param>
-        /// <param name="destPos">The position of the destination square.</param>
-        private static void AddMove(Board board, Square square, int destPos)
+        /// <param name="board">The board to make the move on.</param>
+        /// <param name="srcPos">The position of the Builder.</param>
+        /// <param name="dest">The destination of the move.</param>
+        internal override void ApplyMove(Board board, int srcPos, MoveDest dest)
         {
-            Square destSquare = board.Squares[destPos];
-
-            // Check if destination piece is protected by a sentinel
-            Piece? sentinel = Moves.IsProtected(board, square, destPos);
-
-            // Add move
-            if (destSquare.Piece == null)
-            {
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, true));
-                return;
-            }
-
-            // Capture only if not protected by a sentinel
-            if (sentinel == null && Piece.IsEnemyPiece(square, destSquare))
-            {
-                // If destination piece is general, set check
-                Moves.IsGeneralInCheck(board, destPos);
-
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-            }
+            if (dest.IsWall)
+                board.Squares[dest.Pos] = new Wall();
+            else
+                base.ApplyMove(board, srcPos, dest);
         }
     }
 }

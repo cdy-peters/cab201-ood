@@ -1,69 +1,44 @@
 namespace Advance
 {
     /// <summary>
-    /// Class containing the logic for getting valid moves for the sentinel piece.
+    /// The Sentinel, which moves like a Knight in chess and protects friendly pieces on the 4 squares in the cardinal
+    /// directions from being captured.
     /// </summary>
-    internal static class Sentinel
+    internal class Sentinel : Piece
     {
         /// <summary>
-        /// Gets the moves for the sentinel piece. Sentinels can move and capture in an L shape (2x1 squares) and can jump over other pieces.
+        /// The offsets of the squares the Sentinel can jump to, as (x, y) pairs.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the sentinel is on.</param>
-        /// <param name="pos">The position of the sentinel.</param>
-        internal static void GetMoves(Board board, Square square, int pos)
-        {
-            int row = pos / Board.Size;
-            int col = pos % Board.Size;
-
-            int[] offsets = { -2, -1, 1, 2 };
-            foreach (int offsetY in offsets)
-                foreach (int offsetX in offsets)
-                {
-                    if (Math.Abs(offsetX) == Math.Abs(offsetY))
-                        continue;
-
-                    int destPos = Moves.GetDestPos(pos, offsetX, offsetY);
-                    if (destPos == -1)
-                        continue;
-
-                    // Check if destination square is in the correct row and column
-                    int destRow = destPos / Board.Size;
-                    int destCol = destPos % Board.Size;
-                    if (destRow != row + offsetY || destCol != col + offsetX)
-                        continue;
-
-                    AddMove(board, square, destPos);
-                }
-        }
+        private static readonly (int X, int Y)[] JumpOffsets =
+            { (-1, -2), (1, -2), (-2, -1), (2, -1), (-2, 1), (2, 1), (-1, 2), (1, 2) };
 
         /// <summary>
-        /// Validates and adds a move to the list of valid moves.
+        /// Creates a new Sentinel.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the sentinel is on.</param>
-        /// <param name="destPos">The position of the destination square.</param>
-        private static void AddMove(Board board, Square square, int destPos)
+        /// <param name="color">The color of the Sentinel.</param>
+        internal Sentinel(PieceColor color) : base(color)
         {
-            Square destSquare = board.Squares[destPos];
+        }
 
-            // Check if destination piece is protected by a sentinel
-            Piece? sentinel = Moves.IsProtected(board, square, destPos);
+        /// <inheritdoc/>
+        internal override char Symbol => 'S';
 
-            // Add move
-            if (destSquare.Piece == null)
+        /// <inheritdoc/>
+        internal override int MaterialValue => 5;
+
+        /// <summary>
+        /// Adds the moves and captures on each square the Sentinel can jump to. The board checks the Sentinel's protection when
+        /// other pieces capture.
+        /// </summary>
+        /// <param name="board">The board the Sentinel is on.</param>
+        /// <param name="pos">The position of the Sentinel.</param>
+        protected override void AddMoves(Board board, int pos)
+        {
+            foreach ((int offsetX, int offsetY) in JumpOffsets)
             {
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-                return;
-            }
-
-            // Capture only if not protected by a sentinel
-            if (sentinel == null && Piece.IsEnemyPiece(square, destSquare))
-            {
-                // If destination piece is general, set check
-                Moves.IsGeneralInCheck(board, destPos);
-
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
+                int destPos = Board.Offset(pos, offsetX, offsetY);
+                if (destPos != -1)
+                    AddMoveOrCapture(board, destPos);
             }
         }
     }

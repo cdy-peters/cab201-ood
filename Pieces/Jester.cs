@@ -1,50 +1,66 @@
 namespace Advance
 {
     /// <summary>
-    /// Class containing the logic for getting valid moves for the jester piece.
+    /// The Jester, which cannot capture. It moves to the 8 adjoining squares, and can swap places with an adjoining friendly
+    /// piece or convert an adjoining enemy piece to its side.
     /// </summary>
-    internal static class Jester
+    internal class Jester : Piece
     {
         /// <summary>
-        /// Gets the moves for the jester piece. Jesters can move to any adjacent square and can swap with friendly pieces. Jesters cannot capture pieces but can convert enemy pieces to friendly pieces.
+        /// Creates a new Jester.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the jester is on.</param>
-        /// <param name="pos">The position of the jester.</param>
-        internal static void GetMoves(Board board, Square square, int pos)
+        /// <param name="color">The color of the Jester.</param>
+        internal Jester(PieceColor color) : base(color)
         {
-            int[] offsets = { -1, 0, 1 };
-            foreach (int offsetY in offsets)
-                foreach (int offsetX in offsets)
-                {
-                    if (offsetX == 0 && offsetY == 0)
-                        continue;
+        }
 
-                    int destPos = Moves.GetDestPos(pos, offsetX, offsetY);
-                    if (destPos == -1)
-                        continue;
+        /// <inheritdoc/>
+        internal override char Symbol => 'J';
 
-                    AddMove(board, square, destPos);
-                }
+        /// <inheritdoc/>
+        internal override int MaterialValue => 3;
+
+        /// <summary>
+        /// Adds the moves to empty adjoining squares, the swaps with adjoining friendly pieces other than Jesters, and the
+        /// conversions of adjoining enemy pieces other than the General. Sentinels do not protect against conversion.
+        /// </summary>
+        /// <param name="board">The board the Jester is on.</param>
+        /// <param name="pos">The position of the Jester.</param>
+        protected override void AddMoves(Board board, int pos)
+        {
+            foreach ((int offsetX, int offsetY) in AdjacentOffsets)
+            {
+                int destPos = Board.Offset(pos, offsetX, offsetY);
+                if (destPos == -1)
+                    continue;
+
+                Piece? target = board.Squares[destPos];
+                if (target == null ||
+                    (IsFriendly(target) && target is not Jester) ||
+                    (IsEnemy(target) && target is not General))
+                    ValidMoves.Add(new MoveDest(destPos));
+            }
         }
 
         /// <summary>
-        /// Validates and adds a move to the list of valid moves.
+        /// Swaps places with a friendly piece or converts an enemy piece without moving, otherwise moves the Jester.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the jester is on.</param>
-        /// <param name="destPos">The position of the destination square.</param>
-        private static void AddMove(Board board, Square square, int destPos)
+        /// <param name="board">The board to make the move on.</param>
+        /// <param name="srcPos">The position of the Jester.</param>
+        /// <param name="dest">The destination of the move.</param>
+        internal override void ApplyMove(Board board, int srcPos, MoveDest dest)
         {
-            Square destSquare = board.Squares[destPos];
+            Piece? target = board.Squares[dest.Pos];
 
-            if (destSquare.Piece == null ||
-                (Piece.IsFriendlyPiece(square, destSquare) && destSquare.Piece.PieceType != PieceType.Jester) ||
-                (Piece.IsEnemyPiece(square, destSquare) && destSquare.Piece.PieceType != PieceType.General))
+            if (IsFriendly(target))
             {
-                // Add move
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
+                board.Squares[srcPos] = target;
+                board.Squares[dest.Pos] = this;
             }
+            else if (IsEnemy(target))
+                target!.Color = Color;
+            else
+                base.ApplyMove(board, srcPos, dest);
         }
     }
 }

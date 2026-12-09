@@ -1,65 +1,40 @@
 namespace Advance
 {
     /// <summary>
-    /// Class containing the logic for getting valid moves for the general piece.
+    /// The General, which moves and captures on the 8 adjoining squares. A player must never leave their General in danger,
+    /// so the General is never captured.
     /// </summary>
-    internal static class General
+    internal class General : Piece
     {
         /// <summary>
-        /// Gets the moves for the general piece. Generals can move and capture any adjacent square that would not put them in check.
+        /// Creates a new General.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the general is on.</param>
-        /// <param name="pos">The position of the general.</param>
-        internal static void GetMoves(Board board, int pos)
+        /// <param name="color">The color of the General.</param>
+        internal General(PieceColor color) : base(color)
         {
-            if (pos < 0 || pos >= Board.Size * Board.Size)
-                return;
-
-            Square square = board.Squares[pos];
-
-            int[] offsets = { -1, 0, 1 };
-            foreach (int offsetY in offsets)
-                foreach (int offsetX in offsets)
-                {
-                    if (offsetX == 0 && offsetY == 0)
-                        continue;
-
-                    int destPos = Moves.GetDestPos(pos, offsetX, offsetY);
-                    if (destPos == -1)
-                        continue;
-
-                    AddMove(board, square, destPos);
-                }
         }
 
+        /// <inheritdoc/>
+        internal override char Symbol => 'G';
+
         /// <summary>
-        /// Validates and adds a move to the list of valid moves.
+        /// The General has no material value, as it is never captured.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the general is on.</param>
-        /// <param name="destPos">The position of the destination square.</param>
-        private static void AddMove(Board board, Square square, int destPos)
+        internal override int MaterialValue => 0;
+
+        /// <summary>
+        /// Adds the moves and captures on the adjoining squares. The search later removes the moves that leave the General
+        /// in danger.
+        /// </summary>
+        /// <param name="board">The board the General is on.</param>
+        /// <param name="pos">The position of the General.</param>
+        protected override void AddMoves(Board board, int pos)
         {
-            Square destSquare = board.Squares[destPos];
-
-            // Check if destination piece is protected by a sentinel
-            Piece? sentinel = Moves.IsProtected(board, square, destPos);
-
-            // Add move
-            if (destSquare.Piece == null)
+            foreach ((int offsetX, int offsetY) in AdjacentOffsets)
             {
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-                return;
-            }
-
-            // Capture only if not protected by a sentinel
-            if (sentinel == null && Piece.IsEnemyPiece(square, destSquare))
-            {
-                // If destination piece is general, set check
-                Moves.IsGeneralInCheck(board, destPos);
-
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
+                int destPos = Board.Offset(pos, offsetX, offsetY);
+                if (destPos != -1)
+                    AddMoveOrCapture(board, destPos);
             }
         }
     }

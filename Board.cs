@@ -1,9 +1,9 @@
-using System.Text.RegularExpressions;
+using System.Text;
 
 namespace Advance
 {
     /// <summary>
-    /// Class representing the board.
+    /// Class representing the board, the pieces on it and the player to move.
     /// </summary>
     internal class Board
     {
@@ -13,89 +13,76 @@ namespace Advance
         internal const int Size = 9;
 
         /// <summary>
-        /// The current player color.
+        /// The offsets of the 4 squares in the cardinal directions, as (x, y) pairs.
+        /// </summary>
+        private static readonly (int X, int Y)[] CardinalOffsets = { (0, -1), (-1, 0), (1, 0), (0, 1) };
+
+        /// <summary>
+        /// The player to move.
         /// </summary>
         internal PieceColor Player;
 
         /// <summary>
-        /// The current score of the game.
+        /// The score of the board, used by the search.
         /// </summary>
         internal int Score = 0;
 
         /// <summary>
         /// The last move made on the board.
         /// </summary>
-        internal MovingPiece LastMove;
+        internal Move LastMove;
 
         /// <summary>
-        /// An array representing the squares on the board.
+        /// The pieces on the board, indexed by position from the top left. Empty squares are null.
         /// </summary>
-        internal Square[] Squares;
+        internal Piece?[] Squares = new Piece?[Size * Size];
 
         /// <summary>
-        /// Indicates whether the white player is in check.
+        /// Whether a black piece is able to capture the white General.
         /// </summary>
-        internal bool WhiteCheck = false;
+        private bool whiteInDanger = false;
 
         /// <summary>
-        /// Indicates whether the black player is in check.
+        /// Whether a white piece is able to capture the black General.
         /// </summary>
-        internal bool BlackCheck = false;
+        private bool blackInDanger = false;
 
         /// <summary>
-        /// Creates a new Board.
+        /// Creates an empty board.
         /// </summary>
-        private Board()
+        /// <param name="player">The player to move.</param>
+        private Board(PieceColor player)
         {
-            Squares = new Square[Size * Size];
-            Player = Game.PlayerColor;
-            LastMove = new MovingPiece();
+            Player = player;
         }
 
         /// <summary>
-        /// Creates a Board from a string.
+        /// Creates a board from the contents of a board file, with each line joined together.
         /// </summary>
-        /// <param name="boardStr">The string to create the Board from.</param>
-        internal Board(string boardStr) : this()
+        /// <param name="boardStr">The characters of the board, from the top left.</param>
+        /// <param name="player">The player to move.</param>
+        internal Board(string boardStr, PieceColor player) : this(player)
         {
             for (int i = 0; i < Size * Size; i++)
-            {
-                char c = boardStr[i];
-
-                if (c == '.')
-                    continue;
-                else if (c == '#')
-                {
-                    Squares[i].Piece = new Piece(PieceType.Wall);
-                    continue;
-                }
-
-                PieceColor pieceColor = Char.IsUpper(c) ? PieceColor.White : PieceColor.Black;
-                PieceType pieceType = Char.ToLower(c) switch
-                {
-                    'z' => PieceType.Zombie,
-                    'b' => PieceType.Builder,
-                    'm' => PieceType.Miner,
-                    'j' => PieceType.Jester,
-                    's' => PieceType.Sentinel,
-                    'c' => PieceType.Catapult,
-                    'd' => PieceType.Dragon,
-                    'g' => PieceType.General,
-                    _ => throw new ArgumentException("An invalid piece was found in the board string.")
-                };
-                Squares[i].Piece = new Piece(pieceType, pieceColor);
-            }
+                Squares[i] = Piece.FromSymbol(boardStr[i]);
         }
 
         /// <summary>
-        /// Creates a Board from an array of Squares.
+        /// Gets the position offset from another position.
         /// </summary>
-        /// <param name="squares">The array of Squares to create the Board from.</param>
-        private Board(Square[] squares) : this()
+        /// <param name="pos">The starting position.</param>
+        /// <param name="offsetX">The number of squares to the right.</param>
+        /// <param name="offsetY">The number of squares down.</param>
+        /// <returns>The offset position, or -1 if it is off the board.</returns>
+        internal static int Offset(int pos, int offsetX, int offsetY)
         {
-            for (int i = 0; i < Size * Size; i++)
-                if (squares[i].Piece != null)
-                    Squares[i] = new Square(squares[i].Piece);
+            int row = pos / Size + offsetY;
+            int col = pos % Size + offsetX;
+
+            if (row < 0 || row >= Size || col < 0 || col >= Size)
+                return -1;
+
+            return row * Size + col;
         }
 
         /// <summary>
@@ -104,108 +91,93 @@ namespace Advance
         /// <returns>A copy of the board.</returns>
         internal Board CopyBoard()
         {
-            Board newBoard = new Board(Squares);
+            Board newBoard = new Board(Player);
 
-            newBoard.Player = Player;
+            for (int i = 0; i < Size * Size; i++)
+                newBoard.Squares[i] = Squares[i]?.Clone();
 
             return newBoard;
         }
 
         /// <summary>
-        /// Moves a piece and updates the board.
+        /// Generates the valid moves of every piece on the board.
         /// </summary>
-        /// <param name="board">The board to update.</param>
-        /// <param name="srcPos">The position of the piece to move.</param>
-        /// <param name="moveDest">The destination to move the piece</param>
-        internal static void MovePiece(Board board, int srcPos, MoveDest moveDest)
+        internal void GenerateMoves()
         {
-            int destPos = moveDest.Pos;
-            Piece srcPiece = board.Squares[srcPos].Piece;
-            Piece destPiece = board.Squares[destPos].Piece;
-
-            board.LastMove = new MovingPiece(srcPiece.PieceColor, srcPiece.PieceType, srcPos, moveDest);
-
-            board.Player = board.Player == PieceColor.White ? PieceColor.Black : PieceColor.White;
-
-            // Builder 
-            if (srcPiece.PieceType == PieceType.Builder && moveDest.IsWall)
-            {
-                board.Squares[destPos].Piece = new Piece(PieceType.Wall);
-                return;
-            }
-
-            // Catapult move/shot
-            if (srcPiece.PieceType == PieceType.Catapult)
-            {
-                // Check if the catapult is moving
-                int diff = Math.Abs(srcPos - destPos);
-                if (diff == 1 || diff == Size)
-                {
-                    board.Squares[srcPos].Piece = null!;
-                    board.Squares[destPos].Piece = srcPiece;
-                    return;
-                }
-
-                board.Squares[destPos].Piece = null!;
-                return;
-            }
-
-            // Jester abilities
-            if (srcPiece.PieceType == PieceType.Jester && (destPiece != null))
-            {
-                /// Swap friendly pieces
-                if (destPiece.PieceColor == srcPiece.PieceColor)
-                {
-                    board.Squares[srcPos].Piece = destPiece;
-                    board.Squares[destPos].Piece = srcPiece;
-                    return;
-                }
-
-                /// Convert enemy piece
-                if (destPiece.PieceColor != PieceColor.None)
-                {
-                    board.Squares[destPos].Piece.PieceColor = srcPiece.PieceColor;
-                    return;
-                }
-            }
-
-            // Generic move
-            board.Squares[srcPos].Piece = null!;
-            board.Squares[destPos].Piece = srcPiece;
+            for (int i = 0; i < Size * Size; i++)
+                Squares[i]?.GenerateMoves(this, i);
         }
 
         /// <summary>
-        /// Converts the Board to a string.
+        /// Makes a move and passes the turn to the other player.
         /// </summary>
-        /// <returns>A string representation of the Board.</returns>
-        public override string ToString()
+        /// <param name="srcPos">The position of the piece making the move.</param>
+        /// <param name="dest">The destination of the move.</param>
+        internal void MovePiece(int srcPos, MoveDest dest)
         {
-            string boardStr = "";
+            LastMove = new Move(srcPos, dest);
+            Player = Player == PieceColor.White ? PieceColor.Black : PieceColor.White;
 
-            foreach (Square square in Squares)
+            Squares[srcPos]!.ApplyMove(this, srcPos, dest);
+        }
+
+        /// <summary>
+        /// Checks if a position is protected from an attacking player by a Sentinel on an adjoining square in a cardinal direction.
+        /// </summary>
+        /// <param name="pos">The position to check.</param>
+        /// <param name="attacker">The color of the attacking player.</param>
+        /// <returns>True if one of the defending player's Sentinels protects the position, false otherwise.</returns>
+        internal bool IsProtected(int pos, PieceColor attacker)
+        {
+            foreach ((int offsetX, int offsetY) in CardinalOffsets)
             {
-                if (square.Piece == null)
-                {
-                    boardStr += ".";
-                    continue;
-                }
-
-                PieceType type = square.Piece.PieceType;
-                PieceColor color = square.Piece.PieceColor;
-
-                if (type == PieceType.Wall)
-                    boardStr += "#";
-                else
-                {
-                    char c = type.ToString()[0];
-                    if (color == PieceColor.Black)
-                        c = Char.ToLower(c);
-
-                    boardStr += c;
-                }
+                int neighbourPos = Offset(pos, offsetX, offsetY);
+                if (neighbourPos != -1 && Squares[neighbourPos] is Sentinel sentinel && sentinel.Color != attacker)
+                    return true;
             }
 
-            return Regex.Replace(boardStr, $".{{{Size}}}", "$0\n");
+            return false;
+        }
+
+        /// <summary>
+        /// Records that a General is in danger of being captured.
+        /// </summary>
+        /// <param name="color">The color of the General.</param>
+        internal void SetInDanger(PieceColor color)
+        {
+            if (color == PieceColor.White)
+                whiteInDanger = true;
+            else
+                blackInDanger = true;
+        }
+
+        /// <summary>
+        /// Checks if a player's General is in danger of being captured. Moves must be generated first.
+        /// </summary>
+        /// <param name="color">The color of the player.</param>
+        /// <returns>True if the player's General is in danger, false otherwise.</returns>
+        internal bool IsInDanger(PieceColor color)
+        {
+            return color == PieceColor.White ? whiteInDanger : blackInDanger;
+        }
+
+        /// <summary>
+        /// Converts the board to the board file format.
+        /// </summary>
+        /// <returns>The board as 9 lines of 9 characters.</returns>
+        public override string ToString()
+        {
+            StringBuilder boardStr = new StringBuilder();
+
+            for (int i = 0; i < Size * Size; i++)
+            {
+                boardStr.Append(Squares[i]?.ToChar() ?? '.');
+
+                if (i % Size == Size - 1)
+                    boardStr.Append('\n');
+            }
+
+            return boardStr.ToString();
         }
     }
 }

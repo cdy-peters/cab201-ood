@@ -1,110 +1,49 @@
 namespace Advance
 {
     /// <summary>
-    /// Class containing the logic for getting valid moves for the miner piece.
+    /// The Miner, which moves any number of squares in the 4 cardinal directions, and is the only piece that can capture
+    /// walls.
     /// </summary>
-    internal static class Miner
+    internal class Miner : Piece
     {
         /// <summary>
-        /// Gets the moves for the miner piece. Miners can move and capture (including walls) any number of squares in the cardinal directions without jumping over other pieces.
+        /// The directions the Miner moves in, as (x, y) steps.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the miner is on.</param>
-        /// <param name="pos">The position of the miner.</param>
-        internal static void GetMoves(Board board, Square square, int pos)
+        private static readonly (int X, int Y)[] Directions = { (0, -1), (0, 1), (-1, 0), (1, 0) };
+
+        /// <summary>
+        /// Creates a new Miner.
+        /// </summary>
+        /// <param name="color">The color of the Miner.</param>
+        internal Miner(PieceColor color) : base(color)
         {
-            int row = pos / Board.Size;
-            int col = pos % Board.Size;
+        }
 
-            // Up
-            int destPos = pos;
-            while (row > 0)
-            {
-                destPos -= Board.Size;
-                if (destPos < 0)
-                    break;
+        /// <inheritdoc/>
+        internal override char Symbol => 'M';
 
-                AddMove(board, square, destPos);
+        /// <inheritdoc/>
+        internal override int MaterialValue => 4;
 
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
-
-            // Down
-            destPos = pos;
-            while (row < Board.Size - 1)
-            {
-                destPos += Board.Size;
-                if (destPos >= Board.Size * Board.Size)
-                    break;
-
-                AddMove(board, square, destPos);
-
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
-
-            // Left
-            destPos = pos;
-            while (col > 0)
-            {
-                destPos--;
-                if (destPos % Board.Size >= Board.Size - 1 || destPos < 0)
-                    break;
-
-                AddMove(board, square, destPos);
-
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
-
-            // Right
-            destPos = pos;
-            while (col < Board.Size - 1)
-            {
-                destPos++;
-                if (destPos % Board.Size <= 0)
-                    break;
-
-                AddMove(board, square, destPos);
-
-                Square destSquare = board.Squares[destPos];
-                if (destSquare.Piece != null)
-                    break;
-            }
+        /// <summary>
+        /// Adds the moves and captures along each cardinal direction.
+        /// </summary>
+        /// <param name="board">The board the Miner is on.</param>
+        /// <param name="pos">The position of the Miner.</param>
+        protected override void AddMoves(Board board, int pos)
+        {
+            foreach ((int offsetX, int offsetY) in Directions)
+                AddLineMoves(board, pos, offsetX, offsetY, true);
         }
 
         /// <summary>
-        /// Validates and adds a move to the list of valid moves.
+        /// Checks if the Miner can capture a piece. Unlike other pieces, the Miner can also capture walls.
         /// </summary>
-        /// <param name="board">The board to examine.</param>
-        /// <param name="square">The square that the miner is on.</param>
-        /// <param name="destPos">The position of the destination square.</param>
-        private static void AddMove(Board board, Square square, int destPos)
+        /// <param name="target">The piece to capture.</param>
+        /// <returns>True if the target is an enemy piece or a wall, false otherwise.</returns>
+        protected override bool CanCapture(Piece target)
         {
-            Square destSquare = board.Squares[destPos];
-
-            // Check if destination piece is protected by a sentinel
-            Piece? sentinel = Moves.IsProtected(board, square, destPos);
-
-            // Add move
-            if (destSquare.Piece == null)
-            {
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-                return;
-            }
-
-            // Capture only if not protected by a sentinel
-            if (sentinel == null && destSquare.Piece.PieceColor != square.Piece.PieceColor)
-            {
-                // If destination piece is general, set check
-                Moves.IsGeneralInCheck(board, destPos);
-
-                square.Piece.ValidMoves.Add(new MoveDest(destPos, false));
-            }
+            return target.Color != Color;
         }
     }
 }
