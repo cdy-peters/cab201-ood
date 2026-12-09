@@ -12,59 +12,96 @@ being used to update the corresponding square with a relevant Piece overload to 
 
 Move Generation:
 To determine valid moves, the engine iterates through each piece on the board. For every piece, the engine iteratively gets each possible move
-for that given piece’s type and position on the board. The move is subsequently validated, ensuring that the move is playable. The move is then
-added along with updating one of two boolean lists that tell which squares are threatened by each colour, this is necessary for determining the
-general moves. Handling the general differs from the rest of the pieces. When iterating through each piece, if the piece is a general the index
-is stored. Once all pieces have been analysed then the valid moves for the general are determined as to ensure a move that would put itself in
-check isn’t added, as this move would result in a loss.
+for that given piece’s type and position on the board, taking into account the board edges, obstructing pieces and walls, and Sentinel protection.
+If a piece is able to capture a General, the board records that General as being in danger.
+
+A move generated this way may not be legal, as it could leave the moving player's General in danger. To remove these moves, each move is played
+on a copy of the board and the moves for the resulting board are generated. If an enemy piece could then capture the moving player's General,
+the move is discarded. This handles moving the General into danger, moving a piece that was blocking an attack, and not dealing with an existing
+threat by capturing, blocking or building a wall.
+
+Evaluation:
+Boards are evaluated only on material advantage, using the scoring table from the rules. A Zombie is worth 1, a Builder 2, a Jester 3, a Miner 4,
+a Sentinel 5, a Catapult 6 and a Dragon 7. The material advantage of a player is the total value of their pieces minus the total value of the
+opponent's pieces. Walls belong to neither player and the General is never captured, so neither is counted. As the advantage is relative,
+converting an enemy piece with a Jester is worth double its value, because the opponent loses the piece and the player gains it.
+
+The board is evaluated as a zero sum result, with white's pieces adding to the score and black's pieces subtracting from it. During the search,
+this score is converted to be relative to the player to move, so a higher score is better for the player whose turn it is.
 
 Searching for the Best Move:
-The search algorithm implemented in the engine aims to find the best move by performing a series of search iterations. It starts with a shallow
-search to find any immediate best moves either by putting the opposition in check, protecting itself from check or by gaining a material
-advantage. If no move fulfils the prior, a deeper search is performed to determine the best move to make considering the opponents best move and
-following best move to make.
+The search has three steps, and each step is only used if the previous step does not find a single move.
+
+1. Every legal move is played, and each resulting board is checked for a legal reply from the opponent. If a move leaves the opponent without a
+legal reply, the opponent has lost and that move is played.
+
+2. If there is no winning move, the material advantage of each resulting board is calculated and only the moves with the greatest advantage are
+kept. If only one move is left, it is played.
+
+3. If several moves are tied for the greatest material advantage, the engine predicts how the game will continue after each one. The opponent is
+assumed to reply in the same way, taking a winning move if there is one and otherwise the move that gives them the most material advantage. The
+engine is then assumed to respond to that reply in the same way. The tied move with the greatest material advantage after this response is
+played.
+
+The first two steps are done by a shallow search, and the third step is done by a deeper search using the alpha-beta pruning algorithm.
 
 Shallow Search:
-In the shallow search, the engine generates a series of boards, each representing the board state after one valid move is played. Each move is
-evaluated, assigning a score to each board, depicting the most advantageous player. The evaluation assumes a zero sum game, where each player
-starts at zero. The higher or lower the value is (from zero) the better the material advantage is for white or black, respectively. The resulting
-boards are sorted by score, on the assumption that a better move will typically have the greatest advantage. 
+In the shallow search, the engine generates a list of boards, each one being the board after one legal move is played. Each board is first
+checked for a winning move, and otherwise it is evaluated for its material advantage. The moves with the greatest material advantage are added to
+a list of best moves. If there is one best move, it is returned from the search method, otherwise a deeper search is done on the best moves.
 
-After having been sorted, the boards are iterated over, where a more in-depth evaluation is done on each board after possible quiescence.
-Quiescence ensures that when searching for the best move, the search ends in a “quiet” position. In other words, ensuring that what could be a
-valuable move, such as a check, isn’t pointless due to, for example, the enemy being able to safely capture the piece. A quiesce search is
-performed using the Alpha-beta pruning algorithm, described later. After a quiescence search is performed, if necessary, and a more in-depth
-evaluation is done, considering the potential of a given piece (attacking or defending), the score is compared with the best current score. If
-the score is greater, then the board had a better move, the move made is added to a list of best moves after having been cleared. If the score is
-equal then the move is also added to the list of best moves.
-
-After all boards are iterated over, the best moves retrieved are analysed. If there is one best move, that move is returned from the search
-method. In the case there are multiple moves a new list for the best material moves is made only including moves that result in a material
-advantage. Again, if there is only one move, it is returned. If there are no moves, or multiple moves a deeper search is performed on the best
-moves or the best material moves, respectively.
+The boards are kept in the order the moves were generated and are not sorted. Every best move has the same score, so sorting them could change
+which of the moves is chosen. Keeping the order means the same move is chosen every time the program is run on the same board.
 
 Deeper Search:
-The deeper search is nearly identical to the shallow search with one difference. The deeper search will use alpha-beta pruning, looking three
-moves ahead. A score representing such is used to determine the best move. A list of best moves is not used, as moves of equal score mean they
-have equivalent gain on the board as a result, following a deeper search, only a single move is returned.
+The deeper search plays each of the best moves and then uses the alpha-beta pruning algorithm to search two moves further ahead, which are the
+opponent's reply and the engine's response. The algorithm is written in the negamax form, where each score is relative to the player to move.
+The score of a move for one player is the negative of the score of the resulting board for the other player, so one recursive method can search
+the moves of both players.
+
+Prediction Details:
+When searching the opponent's replies, only the replies that give the opponent the most material advantage are searched, as this is how the
+opponent is predicted to play. The opponent will often have several replies that are equally good for them, for example when there are no
+captures and every reply is worth zero. The opponent could play any of these, so a move is scored by the worst result out of the opponent's
+equally good replies. This means the engine prefers moves where the advantage is guaranteed, such as threatening two enemy pieces at once so the
+opponent can only save one. When searching the engine's response, every legal response is searched and the one with the greatest material
+advantage is used.
+
+If one of the opponent's replies would leave the engine without a legal move, the opponent could win straight away, so the move is given a large
+penalty so that it is avoided unless there is no other option. If the engine's predicted response would win the game, the move is given a large
+bonus so that it is chosen. A player that has no legal move at any point in the search is also given the large penalty.
+
+End of the Search:
+When the search reaches its full depth, the board is evaluated for its material advantage. Before this, if the last move put the enemy General in
+danger, the engine checks whether the enemy has any legal move left, and if not the move is a win. This check is only done when the enemy General
+is in danger to keep the search fast, as checking it for every response would mean generating another layer of moves for each response.
+
+Checking for a Legal Move:
+To check for a win, the engine only needs to know if a player has at least one legal move. The engine plays the moves one at a time and stops as
+soon as it finds a legal one, instead of playing and checking every move. A player will almost always have a legal move, so this check usually
+stops after only a few moves.
 
 Alpha-Beta Pruning:
-Alpha-beta pruning is an algorithm used in game tree search algorithms to reduce the number of nodes that need to be evaluated. This is an
-improvement on the min-max algorithm which will search through every possible node even when not necessary. The Alpha-beta pruning algorithm
-maintains lower and upper bounds (alpha and beta) of the best move's score.
+Alpha-beta pruning is used to skip branches of the search tree that cannot change the result. The algorithm keeps a lower and upper bound (alpha
+and beta) of the score. Alpha is the score the player to move can already get from a move searched earlier, and beta is the score the opponent can
+already get from another part of the tree. If a move scores at least beta, the opponent would never let this position happen, so the rest of the
+moves are skipped.
 
-During the search, as the engine explores different moves, it updates the alpha and beta values. If the current node's value falls outside the
-range defined by alpha and beta, the search in that branch is terminated, as the opponent would never allow the engine to reach that position,
-assuming the opponent were to make the best move. This allows for pruning of branches in the search tree that are irrelevant, significantly
-improving the efficiency of the algorithm.
+In the deeper search, alpha starts as the score of the best move found so far. As more of the opponent's replies to a move are searched, the score
+of the move can only go down. Once it is no higher than alpha, the move can no longer be chosen, so the rest of its replies are skipped. In the
+same way, once one of the engine's responses to a reply scores at least as high as an earlier reply, the opponent would not choose this reply, so
+the rest of the responses are skipped.
+
+The engine's responses are ordered by the value of the piece they capture, as captures are the most likely to give the greatest material
+advantage and cause these skips sooner. A branch is only skipped when it cannot change the result, so the pruning and move ordering give the same
+move as searching every reply. The check for whether the opponent can win after a move is also only done if the move could still be chosen.
 
 Conclusion:
-The chess-like engine developed for the "Advance" game offers a robust framework for analysing game states and generating optimal moves. By
-leveraging an effective board representation system and implementing an efficient search algorithm, the engine can evaluate various move options
-and select the most favourable one.
+The engine developed for the "Advance" game analyses a board state, generates every legal move, and chooses a move by looking for a winning move,
+then the greatest material advantage, and then the best predicted result after the opponent's reply and its own response.
 
-Further enhancements and optimizations can be explored to improve the engine's performance and reliability in the future. These may include more
-reliable move ordering techniques, more reliable board evaluations or implementation that improve searching speed.
-
-Overall, the engine demonstrates the potential for developing intelligent game-playing systems and lays the foundation for further advancements
-in decision-making algorithms.
+Further enhancements could be made to improve the engine's performance in the future. Each move is checked by copying the board and generating
+the moves for both players, which is now the main cost of the search. This could be improved by only generating the moves of the enemy pieces
+that can reach the General, or by ordering the opponent's replies so that alpha-beta pruning skips more of the tree. The ties left after the
+prediction step could also be broken using other factors, such as the safety of the General or the mobility of pieces, to make the engine
+stronger when playing full games.

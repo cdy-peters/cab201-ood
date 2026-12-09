@@ -6,6 +6,11 @@ namespace Advance
     internal static class Search
     {
         /// <summary>
+        /// Score for a predicted win. Larger than any possible material advantage.
+        /// </summary>
+        private const int WinScore = 100000;
+
+        /// <summary>
         /// Structure representing a move and it's score.
         /// </summary>
         private struct Position
@@ -16,9 +21,9 @@ namespace Advance
             internal int SrcPos;
 
             /// <summary>
-            /// The destination position of the move.
+            /// The destination of the move.
             /// </summary>
-            internal int DestPos;
+            internal MoveDest Dest;
 
             /// <summary>
             /// The score associated with the move.
@@ -41,14 +46,6 @@ namespace Advance
         /// Comparison function for sorting the moves by the score.
         /// </summary>
         private static int Sort(Position s2, Position s1)
-        {
-            return (s1.Score).CompareTo(s2.Score);
-        }
-
-        /// <summary>
-        /// Comparison function for sorting the boards by the score.
-        /// </summary>
-        private static int Sort(Board s2, Board s1)
         {
             return (s1.Score).CompareTo(s2.Score);
         }
@@ -85,15 +82,16 @@ namespace Advance
             if (resBoards.Boards.Count == 1)
                 return resBoards.Boards[0].LastMove;
 
-            /// Move ordering
-            resBoards.Boards.Sort(Sort);
-
             // Search moves
             alpha = -100000000;
 
             /// Iterate through each board and evaluate it.
             foreach (Board resBoard in resBoards.Boards)
             {
+                /// If the move leaves the opponent without a valid move, the opponent has lost.
+                if (!HasValidMove(resBoard))
+                    return resBoard.LastMove;
+
                 int value = -Quiesce(resBoard, -beta, -alpha);
                 if (value >= 10000) /// If the resulting board is a checkmate.
                     return resBoard.LastMove;
@@ -115,30 +113,9 @@ namespace Advance
             /// Returns the best move if there is only one move.
             if (bestMoves.Count == 1)
                 return bestMoves[0];
-            else
-            {
-                List<MovingPiece> bestMaterialMoves = new List<MovingPiece>(30);
 
-                /// Iterate through each move, adding only moves that capture pieces.
-                for (int i = 0; i < bestMoves.Count; i++)
-                {
-                    MoveDest dest = bestMoves[i].Dest;
-                    Square destSquare = board.Squares[dest.Pos];
-                    if (destSquare.Piece != null && destSquare.Piece.PieceType != PieceType.Wall)
-                        if (destSquare.Piece.PieceType != PieceType.Jester && destSquare.Piece.PieceColor != board.Player)
-                            bestMaterialMoves.Add(bestMoves[i]);
-                }
-
-                /// Returns the best move if there is only one move.
-                if (bestMaterialMoves.Count == 1)
-                    return bestMaterialMoves[0];
-
-                /// Deeper search of there are multiple moves.
-                if (bestMaterialMoves.Count == 0)
-                    return DeepSearchRoot(board, bestMoves, depth);
-                else
-                    return DeepSearchRoot(board, bestMaterialMoves, depth);
-            }
+            /// Deeper search if there are multiple moves.
+            return DeepSearchRoot(board, bestMoves, depth);
         }
 
         /// <summary>
@@ -155,7 +132,6 @@ namespace Advance
 
             MovingPiece bestMove = new MovingPiece();
             ResultBoards resBoards = PlayBestMoves(board, bestMoves); /// Get a list of boards, each with a best move played.
-            resBoards.Boards.Sort(Sort);
 
             alpha = -100000000;
             depth--;
@@ -214,7 +190,7 @@ namespace Advance
                         continue;
 
                     /// Evaluate the board.
-                    Evaluation.BoardEvaluation(newBoard, false);
+                    Evaluation.BoardEvaluation(newBoard);
                     newBoard.Score = SideToMove(newBoard.Score, newBoard.Player);
                     resBoards.Boards.Add(newBoard);
                 }
@@ -251,7 +227,7 @@ namespace Advance
                     continue;
 
                 /// Evaluate the board.
-                Evaluation.BoardEvaluation(newBoard, true);
+                Evaluation.BoardEvaluation(newBoard);
                 newBoard.Score = SideToMove(newBoard.Score, newBoard.Player);
                 resBoards.Boards.Add(newBoard);
             }
@@ -272,16 +248,46 @@ namespace Advance
             if (depth == 0)
                 return Quiesce(board, alpha, beta);
 
+            /// The opponent is predicted to reply with one of the moves that maximises its material advantage.
+            if (depth > 1)
+            {
+                ResultBoards resBoards = PlayValidMoves(board);
+                if (resBoards.Boards.Count == 0)
+                    return -WinScore;
+
+                /// The board scores are relative to the player, so the opponent's best replies have the lowest score.
+                int bestScore = resBoards.Boards.Min(b => b.Score);
+                foreach (Board newBoard in resBoards.Boards)
+                {
+                    if (newBoard.Score != bestScore)
+                        continue;
+
+                    int value = -AlphaBeta(newBoard, depth - 1, -beta, -alpha);
+                    if (value >= beta)
+                        return beta; // beta-cutoff
+                    if (value > alpha)
+                        alpha = value;
+                }
+
+                /// The opponent wins if any reply leaves the player without a valid move.
+                if (resBoards.Boards.Any(b => !HasValidMove(b)))
+                    return WinScore;
+
+                return alpha;
+            }
+
             // Evaluate the moves on the board, sorting them by the score.
             List<Position> positions = EvaluateMoves(board);
             positions.Sort(Sort);
+
+            bool hasValidMove = false;
 
             /// Iterate through each move.
             foreach (Position move in positions)
             {
                 /// Create a new board and make a move.
                 Board newBoard = board.CopyBoard();
-                Board.MovePiece(newBoard, move.SrcPos, new MoveDest(move.DestPos));
+                Board.MovePiece(newBoard, move.SrcPos, move.Dest);
                 Moves.GetValidMoves(newBoard);
 
                 /// Check if a move puts the moving player in check.
@@ -289,6 +295,8 @@ namespace Advance
                     continue;
                 if (newBoard.BlackCheck && board.Player == PieceColor.Black)
                     continue;
+
+                hasValidMove = true;
 
                 /// Recursively call the algorithm to have the next player make a move.
                 int value = -AlphaBeta(newBoard, depth - 1, -beta, -alpha);
@@ -301,6 +309,10 @@ namespace Advance
                 if (value > alpha)
                     alpha = value;
             }
+
+            /// The player has lost if they have no valid move.
+            if (!hasValidMove)
+                return -WinScore;
 
             return alpha;
         }
@@ -328,9 +340,9 @@ namespace Advance
                 {
                     Position move = new Position();
                     move.SrcPos = i;
-                    move.DestPos = moveDest.Pos;
+                    move.Dest = moveDest;
 
-                    Piece destPiece = board.Squares[move.DestPos].Piece;
+                    Piece destPiece = board.Squares[moveDest.Pos].Piece;
                     if (destPiece != null && destPiece.PieceType != PieceType.Wall)
                         move.Score += destPiece.PieceMaterialValue;
 
@@ -342,22 +354,57 @@ namespace Advance
         }
 
         /// <summary>
-        /// Performs a quiescence search on the board to capture captures and check for winning moves if necessary.
-        /// Otherwise, evaluates the board position directly.
+        /// Checks if the last move was a winning move, otherwise evaluates the board position directly.
         /// </summary>
         /// <param name="board">The current board state.</param>
         /// <param name="alpha">The alpha value for alpha-beta pruning.</param>
         /// <param name="beta">The beta value for alpha-beta pruning.</param>
-        /// <returns>The score of the board after the quiescence search or direct evaluation.</returns>
+        /// <returns>A loss score if the player to move has lost, otherwise the score of the board.</returns>
         private static int Quiesce(Board board, int alpha, int beta)
         {
-            /// If the last move was a possible winning move, continue the search until a 'quiet' position is found.
-            if (board.WhiteCheck || board.BlackCheck)
-                return AlphaBeta(board, 1, alpha, beta);
+            /// If the last move put the General in danger, check whether the player to move is left without a valid move.
+            if ((board.WhiteCheck || board.BlackCheck) && !HasValidMove(board))
+                return -WinScore;
 
             /// Return the score of the board.
-            Evaluation.BoardEvaluation(board, false);
+            Evaluation.BoardEvaluation(board);
             return SideToMove(board.Score, board.Player);
+        }
+
+        /// <summary>
+        /// Checks if the player to move has a valid move, stopping at the first one found.
+        /// </summary>
+        /// <param name="board">The board to check.</param>
+        /// <returns>True if the player to move has a valid move, false otherwise.</returns>
+        private static bool HasValidMove(Board board)
+        {
+            /// Iterate through each piece of the moving player.
+            for (int i = 0; i < Board.Size * Board.Size; i++)
+            {
+                Square square = board.Squares[i];
+                if (square.Piece == null || square.Piece.PieceType == PieceType.Wall)
+                    continue;
+                if (square.Piece.PieceColor != board.Player)
+                    continue;
+
+                foreach (MoveDest moveDest in square.Piece.ValidMoves)
+                {
+                    /// Create a new board and make a move.
+                    Board newBoard = board.CopyBoard();
+                    Board.MovePiece(newBoard, i, moveDest);
+                    Moves.GetValidMoves(newBoard);
+
+                    /// Check if a move puts the moving player in check.
+                    if (newBoard.WhiteCheck && board.Player == PieceColor.White)
+                        continue;
+                    if (newBoard.BlackCheck && board.Player == PieceColor.Black)
+                        continue;
+
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }
