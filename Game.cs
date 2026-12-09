@@ -1,7 +1,7 @@
 namespace Advance
 {
     /// <summary>
-    /// Class representing the game.
+    /// Class that plays one turn of the game. It loads the board, makes a move and saves the resulting board.
     /// </summary>
     internal class Game
     {
@@ -11,19 +11,28 @@ namespace Advance
         internal Board Board;
 
         /// <summary>
-        /// Creates a new Game with the source file and makes the best move, outputting the resulting board to the destination file.
+        /// Creates a new game from a board file.
         /// </summary>
-        /// <param name="player">The player color.</param>
-        /// <param name="srcFile">The source file.</param>
-        /// <param name="destFile">The destination file.</param>
-        internal Game(string player, string srcFile, string destFile)
+        /// <param name="player">The player to make a move for.</param>
+        /// <param name="srcFile">The path to the board file.</param>
+        /// <exception cref="BoardFileException">Thrown if the board file cannot be read.</exception>
+        /// <exception cref="InvalidBoardException">Thrown if the board file does not contain a valid board.</exception>
+        internal Game(PieceColor player, string srcFile)
         {
-            PieceColor playerColor = player == "white" ? PieceColor.White : PieceColor.Black;
             string boardStr = FileIO.LoadFile(srcFile);
 
-            Board = new Board(boardStr, playerColor);
+            Board = new Board(boardStr, player);
             Board.GenerateMoves();
+        }
 
+        /// <summary>
+        /// Finds and makes the best move, then saves the resulting board.
+        /// </summary>
+        /// <param name="destFile">The path to save the resulting board to.</param>
+        /// <exception cref="NoValidMovesException">Thrown if the player has no valid moves.</exception>
+        /// <exception cref="BoardFileException">Thrown if the output file cannot be written.</exception>
+        internal void Play(string destFile)
+        {
             Move bestMove = Search.ShallowSearchRoot(Board, 3);
 
             Board.MovePiece(bestMove.SrcPos, bestMove.Dest);
@@ -31,10 +40,13 @@ namespace Advance
             FileIO.SaveFile(destFile, Board.ToString());
         }
 
+        /// <summary>
+        /// Describes the last move made and the resulting board, for debugging.
+        /// </summary>
         /// <returns>A string representation of the move made and the resulting board.</returns>
         public override string ToString()
         {
-            return $"Moving {Board!.LastMove.SrcPos} to {Board.LastMove.Dest.Pos}\n{Board}";
+            return $"Moving {Board.LastMove.SrcPos} to {Board.LastMove.Dest.Pos}\n{Board}";
         }
     }
 }

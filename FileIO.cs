@@ -1,88 +1,72 @@
 namespace Advance
 {
     /// <summary>
-    /// Class containing the logic for loading and saving files.
+    /// Class containing the logic for loading and saving board files.
     /// </summary>
     internal static class FileIO
     {
         /// <summary>
-        /// Validates command line arguments. Throws ArgumentException if arguments are invalid otherwise returns.
+        /// The characters that can appear in a board file, other than line breaks.
         /// </summary>
-        /// <param name="args">The command line arguments to validate</param>
-        internal static void ValidateArgs(string[] args)
-        {
-            /// Throws an exception if no arguments are provided.
-            if (args.Length == 0)
-                throw new System.ArgumentException("No arguments provided");
-
-            /// Check the player color argument.
-            switch (args[0].ToLower())
-            {
-                case "white":
-                case "black":
-                    /// Check for correct amount of arguments.
-                    if (args.Length != 3)
-                        throw new System.ArgumentException("Invalid number of arguments");
-                    break;
-                case "name":
-                    /// Check for correct amount of arguments.
-                    if (args.Length != 1)
-                        throw new System.ArgumentException("Invalid number of arguments");
-                    return;
-                default:
-                    throw new System.ArgumentException("Invalid player color");
-            }
-
-            /// Check if source file exists.
-            if (!System.IO.File.Exists(args[1]))
-                throw new System.ArgumentException("Source file does not exist");
-
-            /// Check if destination file exists.
-            if (!System.IO.File.Exists(args[2]))
-                throw new System.ArgumentException("Destination file does not exist");
-        }
+        private const string ValidCharacters = "ZBMJSDCGzbmjsdcg.#";
 
         /// <summary>
-        /// Validates the file to make sure it is valid, otherwise throwing an exception.
-        /// </summary>
-        /// <param name="boardStr">The string that contains the</param>
-        private static void ValidateFile(string boardStr)
-        {
-            /// Check if the board contains invalid characters
-            if (!System.Text.RegularExpressions.Regex.IsMatch(boardStr, @"^[ZBMJSDCGzbmjsdcg\.#]+$"))
-                throw new System.ArgumentException("Invalid characters in file");
-
-            /// Check if the board contains the correct number of characters
-            if (boardStr.Length != 81)
-                throw new System.ArgumentException("Invalid number of characters in file");
-        }
-
-        /// <summary>
-        /// Loads and validates a Board file.
+        /// Loads and validates a board file.
         /// </summary>
         /// <param name="srcFile">The path to the file to load.</param>
-        /// <returns>The contents of the file as a string with all escape sequences removed.</returns>
+        /// <returns>The characters of the board, with the line breaks removed.</returns>
+        /// <exception cref="BoardFileException">Thrown if the file cannot be read.</exception>
+        /// <exception cref="InvalidBoardException">Thrown if the file does not contain a valid board.</exception>
         internal static string LoadFile(string srcFile)
         {
-            string boardStr = System.IO.File.ReadAllText(srcFile);
+            string boardStr;
+            try
+            {
+                boardStr = File.ReadAllText(srcFile);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)
+            {
+                throw new BoardFileException($"Unable to read the board file '{srcFile}'. {e.Message}", e);
+            }
 
-            // Remove escape sequences
-            boardStr = boardStr.Replace("\r", "");
-            boardStr = boardStr.Replace("\n", "");
-
-            ValidateFile(boardStr);
+            boardStr = boardStr.Replace("\r", "").Replace("\n", "");
+            ValidateBoard(boardStr);
 
             return boardStr;
         }
 
         /// <summary>
-        /// Saves the Board to a text file.
+        /// Saves a board to a file, creating the file if it does not exist.
         /// </summary>
-        /// <param name="destFile">The path to the file you want to save</param>
-        /// <param name="boardStr">The board you want to save</param>
+        /// <param name="destFile">The path to the file to save to.</param>
+        /// <param name="boardStr">The board in the board file format.</param>
+        /// <exception cref="BoardFileException">Thrown if the file cannot be written.</exception>
         internal static void SaveFile(string destFile, string boardStr)
         {
-            System.IO.File.WriteAllText(destFile, boardStr);
+            try
+            {
+                File.WriteAllText(destFile, boardStr);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)
+            {
+                throw new BoardFileException($"Unable to write to the output file '{destFile}'. {e.Message}", e);
+            }
+        }
+
+        /// <summary>
+        /// Checks that the characters of a board file make up a valid board.
+        /// </summary>
+        /// <param name="boardStr">The characters of the board, with the line breaks removed.</param>
+        /// <exception cref="InvalidBoardException">Thrown if the board contains an invalid character or the wrong number of squares.</exception>
+        private static void ValidateBoard(string boardStr)
+        {
+            foreach (char c in boardStr)
+                if (!ValidCharacters.Contains(c))
+                    throw new InvalidBoardException($"The board file contains the invalid character '{c}'.");
+
+            if (boardStr.Length != Board.Size * Board.Size)
+                throw new InvalidBoardException(
+                    $"The board file contains {boardStr.Length} squares, but a board has {Board.Size * Board.Size}.");
         }
     }
 }

@@ -111,6 +111,7 @@ namespace Advance
         /// </summary>
         /// <param name="symbol">The character representing the piece.</param>
         /// <returns>The piece, or null if the character is an empty square.</returns>
+        /// <exception cref="InvalidBoardException">Thrown if the character is not a valid piece.</exception>
         internal static Piece? FromSymbol(char symbol)
         {
             if (symbol == '.')
@@ -128,7 +129,7 @@ namespace Advance
                 'C' => new Catapult(color),
                 'D' => new Dragon(color),
                 'G' => new General(color),
-                _ => throw new ArgumentException($"'{symbol}' is not a valid piece.")
+                _ => throw new InvalidBoardException($"'{symbol}' is not a valid piece.")
             };
         }
 

@@ -76,7 +76,7 @@ namespace Advance
             ResultBoards resBoards = PlayValidMoves(board); /// Get a list of boards, each with a valid move played.
 
             if (resBoards.Boards.Count == 0)
-                throw new Exception("No valid moves found.");
+                throw new NoValidMovesException($"There are no valid moves for {board.Player.ToString().ToLower()}.");
 
             /// Returns the last move if there is only one move.
             if (resBoards.Boards.Count == 1)
